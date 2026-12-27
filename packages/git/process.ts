@@ -5,8 +5,15 @@ import {
 	type ChildProcess,
 } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { mkdtempSync, rmSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import {
+	accessSync,
+	constants,
+	statSync,
+	mkdtempSync,
+	rmSync,
+	realpathSync,
+} from "node:fs";
+import { delimiter, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { Settings } from "../core/model";
 
@@ -92,19 +99,47 @@ export function restrictedEnv() {
 		if (process.env[key]) env[key] = process.env[key];
 	return env;
 }
+const executable = (name: string) =>
+	name === "node" ? process.execPath : name;
+
+// Match start's shell-free lookup. Never run a project's command as a probe.
+export function launcherAvailable(dir: string, name: string) {
+	const file = executable(name);
+	const windows = process.platform === "win32";
+	const explicit = file.includes("/") || (windows && /[\\:]/.test(file));
+	const dirs = explicit
+		? [dir]
+		: (process.env.PATH ?? "/usr/bin:/bin").split(delimiter);
+	if (windows && !explicit) dirs.unshift(dir);
+	// Node spawns Windows programs directly, without cmd.exe or PATHEXT.
+	const names =
+		windows && !/\.(exe|com)$/i.test(file)
+			? [file + ".com", file + ".exe"]
+			: [file];
+	for (const folder of dirs) {
+		const base = windows ? folder.replace(/^"(.*)"$/, "$1") : folder;
+		for (const candidate of names) {
+			const path = resolve(dir, base, candidate);
+			try {
+				if (!statSync(path).isFile()) continue;
+				accessSync(path, constants.X_OK);
+				return true;
+			} catch {
+				// Missing or inaccessible entries do not rule out later matches.
+			}
+		}
+	}
+	return false;
+}
 export function start(dir: string, cmd: string[]) {
-	const child = spawn(
-		cmd[0] === "node" ? process.execPath : cmd[0],
-		cmd.slice(1),
-		{
-			cwd: dir,
-			shell: false,
-			windowsHide: true,
-			stdio: "ignore",
-			env: restrictedEnv(),
-			detached: process.platform !== "win32",
-		},
-	);
+	const child = spawn(executable(cmd[0]), cmd.slice(1), {
+		cwd: dir,
+		shell: false,
+		windowsHide: true,
+		stdio: "ignore",
+		env: restrictedEnv(),
+		detached: process.platform !== "win32",
+	});
 	let failed = false;
 	child.on("error", () => {
 		failed = true;

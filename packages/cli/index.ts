@@ -18,7 +18,7 @@ import {
 	type Report,
 } from "../core/model";
 import { record, replay } from "../recorder";
-import { git, serve } from "../git/process";
+import { git, launcherAvailable, serve } from "../git/process";
 import { hunt } from "../git/hunt";
 import { html, spec } from "../reporter";
 import { demo } from "./demo";
@@ -122,19 +122,29 @@ cli
 	});
 cli
 	.command("doctor")
-	.description("Check Git, Node and Chromium")
+	.description("Check Git, Node, Chromium and the configured project launcher")
 	.action(async () => {
-		const browser = await chromium.launch();
+		const cfg = existsSync(configFile()) ? config() : undefined;
+		const launcher = !cfg
+			? "not configured"
+			: launcherAvailable(root, cfg.start[0])
+				? "found"
+				: "missing";
+		const browser = await chromium.launch().catch(() => undefined);
 		try {
 			emit({
 				node: process.version,
 				platform: process.platform,
 				git: git(root, "--version"),
-				chromium: browser.version(),
-				config: existsSync(configFile()) ? !!config() : "missing",
+				chromium:
+					browser?.version() ??
+					(existsSync(chromium.executablePath()) ? "unavailable" : "missing"),
+				config: cfg ? true : "missing",
+				launcher,
 			});
+			if (!browser || launcher === "missing") process.exitCode = 2;
 		} finally {
-			await browser.close();
+			await browser?.close();
 		}
 	});
 cli

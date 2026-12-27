@@ -40,7 +40,7 @@ Invoke the installed CLI from the **root** of the repository under investigation
 | Command | Behavior |
 | --- | --- |
 | `init [--url URL] [--start JSON]` | Create a local config. Start expects a JSON argv array. |
-| `doctor` | Check Node, Git, Chromium launch and optional config. |
+| `doctor` | Check Node, Git, Chromium and the configured project launcher. |
 | `demo` | Build and investigate a local shop, then prove a repair. |
 | `record cart --trust [--path /cart] [--terminal]` | Separate app and assertion tabs, or terminal check prompts. |
 | `replay cart --trust` | Check the current files, including uncommitted changes. |
@@ -49,6 +49,10 @@ Invoke the installed CLI from the **root** of the repository under investigation
 | `report cart` | Regenerate .bugorigin/cart.html from the run JSON. |
 | `export cart-min --format playwright` | Create .bugorigin/cart-min.spec.mjs. |
 | `mcp` | Start a stdio server with execution disabled unless --trust is supplied at startup. |
+
+`doctor` checks whether it can find the program in `start[0]` without running it. A `launcher` of `found` only confirms executable lookup. Scripts, arguments and server readiness are not checked. Without a configuration, `launcher` is `not configured` and the other checks still run.
+
+A missing program sets `launcher` to `missing`. Independently, `chromium` reports a version, `missing` for an absent installation or `unavailable` for a failed launch with an installed browser. Either failure returns exit code 2. Use `bugorigin doctor --json` to read both results.
 
 Case and run names are simple identifiers. Local data lives under .bugorigin/{cases,recordings,runs,cache}. Choose unique names. Reusing an output ID replaces that local report. Preserve the case, config and environment for reproducibility.
 
